@@ -1,3 +1,101 @@
-<h1>Welcome!</h1>
+<!doctype html>
+<html lang="so">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SOMPLAY</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0b0e14; color: #f3f4f6; margin: 0; padding: 16px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 16px; }
+    .card { background: #151b26; border: 1px solid #263042; border-radius: 12px; padding: 12px; }
+    button { background: #22c55e; color: #052e16; border: 0; border-radius: 8px; padding: 8px 12px; font-weight: 700; cursor: pointer; margin-top: 8px; width: 100%; }
+    .muted { color: #9ca3af; font-size: 13px; }
+    iframe { width: 100%; height: 75vh; border: 0; border-radius: 12px; margin-top: 16px; background: #000; display: none; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <h2 style="margin:0;">SOMPLAY</h2>
+      <div class="muted" id="wallet">Wallet: loading...</div>
+    </div>
+    <input id="playerId" value="p-33481669" style="padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;" />
+  </div>
 
-<p>This is a repository for open source content from Somplay!</p>
+  <div class="grid" id="games"></div>
+  <iframe id="player" allow="autoplay; fullscreen"></iframe>
+
+  <script>
+    const API = 'https://somplay.onrender.com';
+    const gamesEl = document.getElementById('games');
+    const walletEl = document.getElementById('wallet');
+    const playerEl = document.getElementById('player');
+    const playerInput = document.getElementById('playerId');
+
+    async function loadWallet() {
+      const id = playerInput.value.trim() || 'p-33481669';
+      try {
+        const r = await fetch(`${API}/api/wallet/${encodeURIComponent(id)}?currency=ETB`);
+        const d = await r.json();
+        walletEl.textContent = `Wallet (${id}): ${d.balance ?? 0} ${d.currency || 'ETB'}`;
+      } catch {
+        walletEl.textContent = 'Wallet: unavailable';
+      }
+    }
+
+    async function launchGame(gameId, mode = 'demo') {
+      const id = playerInput.value.trim() || 'p-33481669';
+      const endpoint = mode === 'real' ? '/api/sessions' : '/api/demo';
+      const payload = mode === 'real'
+        ? { player_id: id, game_id: gameId, currency: 'ETB', device: 'mobile' }
+        : { game_id: gameId, device: 'mobile' };
+
+      const r = await fetch(API + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const d = await r.json();
+      const url = d.launch_url || d.url || d.game_url;
+      if (url) {
+        playerEl.src = url;
+        playerEl.style.display = 'block';
+        playerEl.scrollIntoView({ behavior: 'smooth' });
+      } else {
+        alert(d.error || d.message || 'Launch URL lama helin');
+      }
+    }
+
+    async function loadGames() {
+      try {
+        const r = await fetch(`${API}/api/games`);
+        const d = await r.json();
+        const list = Array.isArray(d) ? d : (d.games || d.data || []);
+        if (!list.length) {
+          gamesEl.innerHTML = '<div class="muted">Ciyaaro lama helin (hubi credit-ka ama API-ga).</div>';
+          return;
+        }
+        gamesEl.innerHTML = list.map(g => {
+          const id = g.id || g.game_id || g.slug;
+          const name = g.name || g.title || id;
+          return `
+            <div class="card">
+              <div style="font-weight:700;">${name}</div>
+              <div class="muted">${id}</div>
+              <button onclick="launchGame('${id}', 'demo')">Demo</button>
+              <button onclick="launchGame('${id}', 'real')" style="background:#38bdf8;color:#082f49;">Play ETB</button>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        gamesEl.innerHTML = `<div class="muted">Qalad: ${e.message}</div>`;
+      }
+    }
+
+    playerInput.addEventListener('change', loadWallet);
+    loadWallet();
+    loadGames();
+  </script>
+</body>
+</html>
